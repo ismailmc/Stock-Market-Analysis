@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>StockIQ — Premium Market Analysis</title>
+  <link rel="stylesheet" href="style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/luxon@3.4.3/build/global/luxon.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.3.1/dist/chartjs-adapter-luxon.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/regression@2.0.1/dist/regression.min.js"></script>
+</head>
+<body>
+
+<!-- ── ANIMATED BACKGROUND ── -->
+<div class="bg-canvas" aria-hidden="true">
+  <div class="bg-orb"></div>
+  <div class="bg-orb"></div>
+  <div class="bg-orb"></div>
+  <div class="bg-grid"></div>
+</div>
+
+<!-- ── TICKER BAR ── -->
+<div class="ticker-bar">
+  <div class="ticker-track" id="tickerTrack">
+    <!-- filled by JS -->
+  </div>
+</div>
+
+<!-- ── HEADER ── -->
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-badge">📈</div>
+      <div class="logo-text-wrap">
+        <span class="logo-name">StockIQ</span>
+        <span class="logo-sub">PREMIUM MARKET ANALYSIS</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-badge">
+        <span class="live-dot"></span>
+        Market Analysis Active
+      </div>
+      <div class="live-clock" id="liveClock"></div>
+    </div>
+  </div>
+</header>
+
+<!-- ── CONTROLS ── -->
+<section class="controls-section">
+  <div class="controls-card">
+    <div class="controls-row">
+
+      <div class="control-group" style="min-width:180px">
+        <label class="ctrl-label" for="symbolInput">Stock Symbol</label>
+        <div class="input-wrap">
+          <span class="input-icon">🔍</span>
+          <input id="symbolInput" type="text" value="AAPL" placeholder="e.g. AAPL, TSLA, BTC-USD"/>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label class="ctrl-label" for="periodSelect">Time Period</label>
+        <select id="periodSelect">
+          <option value="1mo">1 Month</option>
+          <option value="3mo">3 Months</option>
+          <option value="6mo" selected>6 Months</option>
+          <option value="1y">1 Year</option>
+          <option value="2y">2 Years</option>
+          <option value="5y">5 Years</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label class="ctrl-label" for="intervalSelect">Interval</label>
+        <select id="intervalSelect">
+          <option value="1d" selected>Daily</option>
+          <option value="1wk">Weekly</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label class="ctrl-label">Indicators</label>
+        <div class="checkbox-row">
+          <label class="chk-label"><input type="checkbox" id="chkSMA20" checked/> SMA 20</label>
+          <label class="chk-label"><input type="checkbox" id="chkSMA50" checked/> SMA 50</label>
+          <label class="chk-label"><input type="checkbox" id="chkEMA20" checked/> EMA 20</label>
+        </div>
+      </div>
+
+      <div class="control-group" style="min-width:100px">
+        <label class="ctrl-label">Forecast Days</label>
+        <input id="forecastDays" type="number" min="5" max="90" value="30"/>
+      </div>
+
+      <button class="btn-analyze" id="analyzeBtn" onclick="runAnalysis()">
+        <span>⚡&nbsp; Analyze</span>
+      </button>
+
+    </div>
+
+    <div class="quick-symbols">
+      <span class="qs-label">Quick Pick</span>
+      <button class="qs-btn" onclick="quickLoad('AAPL')">AAPL</button>
+      <button class="qs-btn" onclick="quickLoad('TSLA')">TSLA</button>
+      <button class="qs-btn" onclick="quickLoad('MSFT')">MSFT</button>
+      <button class="qs-btn" onclick="quickLoad('GOOGL')">GOOGL</button>
+      <button class="qs-btn" onclick="quickLoad('AMZN')">AMZN</button>
+      <button class="qs-btn" onclick="quickLoad('NVDA')">NVDA</button>
+      <button class="qs-btn" onclick="quickLoad('META')">META</button>
+      <button class="qs-btn" onclick="quickLoad('BTC-USD')">₿ BTC</button>
+      <button class="qs-btn" onclick="quickLoad('ETH-USD')">Ξ ETH</button>
+      <button class="qs-btn" onclick="quickLoad('RELIANCE.NS')">RELIANCE</button>
+      <button class="qs-btn" onclick="quickLoad('TCS.NS')">TCS</button>
+      <button class="qs-btn" onclick="quickLoad('INFY.NS')">INFOSYS</button>
+    </div>
+  </div>
+</section>
+
+<!-- ── LOADER ── -->
+<div class="loader-wrap" id="loaderWrap" style="display:none">
+  <div class="loader-box">
+    <div class="spinner-ring"></div>
+    <p id="loaderMsg">Fetching market data...</p>
+    <div class="loader-steps">
+      <div class="loader-dot"></div>
+      <div class="loader-dot"></div>
+      <div class="loader-dot"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── ERROR ── -->
+<div class="error-wrap" id="errorWrap" style="display:none">
+  <div class="error-box">
+    <span class="error-icon">⚠️</span>
+    <div>
+      <strong id="errorTitle">Error</strong>
+      <p id="errorMsg"></p>
+    </div>
+    <button onclick="document.getElementById('errorWrap').style.display='none'">✕</button>
+  </div>
+</div>
+
+<!-- ── SIM BANNER ── -->
+<div id="simBanner" style="display:none">
+  <div class="sim-inner">
+    <span class="sim-icon">🔬</span>
+    <div>
+      <strong>Simulated Data Mode</strong> — Live data for <strong id="simBannerSym"></strong>
+      could not be fetched (Yahoo Finance blocks direct browser CORS requests).
+      Charts use <em>realistic synthetic data</em> via Geometric Brownian Motion.
+      For live data: run <code>python3 -m http.server 8080</code> + install a
+      <a href="https://chrome.google.com/webstore/detail/allow-cors-access-control/lhobafahddgcelffkeicbaginigeejlf" target="_blank">CORS extension</a>.
+    </div>
+    <button onclick="document.getElementById('simBanner').style.display='none'">✕</button>
+  </div>
+</div>
+
+<!-- ── STAT CARDS ── -->
+<section class="stats-section" id="statsSection" style="display:none">
+  <div class="stats-grid">
+    <div class="stat-card price-card">
+      <div class="stat-icon">💰</div>
+      <div class="stat-label">Current Price</div>
+      <div class="stat-value" id="statPrice">—</div>
+      <div class="stat-sub" id="statChange">—</div>
+    </div>
+    <div class="stat-card high-card">
+      <div class="stat-icon">📈</div>
+      <div class="stat-label">Period High</div>
+      <div class="stat-value val-green" id="stat52H">—</div>
+    </div>
+    <div class="stat-card low-card">
+      <div class="stat-icon">📉</div>
+      <div class="stat-label">Period Low</div>
+      <div class="stat-value val-red" id="stat52L">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">📊</div>
+      <div class="stat-label">Avg Daily Volume</div>
+      <div class="stat-value val-blue" id="statVol">—</div>
+    </div>
+    <div class="stat-card forecast-card">
+      <div class="stat-icon">🔮</div>
+      <div class="stat-label">Regression Forecast</div>
+      <div class="stat-value val-gold" id="statForecast">—</div>
+      <div class="stat-sub" id="statForecastChange">—</div>
+    </div>
+    <div class="stat-card r2-card">
+      <div class="stat-icon">🎯</div>
+      <div class="stat-label">R² Score</div>
+      <div class="stat-value val-purple" id="statR2">—</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── MAIN CHART ── -->
+<section class="chart-section" id="chartSection" style="display:none">
+  <div class="chart-card">
+    <div class="chart-header">
+      <h2 id="chartTitle">Price &amp; Moving Averages <span class="chart-badge">LIVE</span></h2>
+      <div class="chart-pills">
+        <button class="pill active" id="pillPrice"      onclick="setChartType('price')">📊 Price / MA</button>
+        <button class="pill"        id="pillRegression" onclick="setChartType('regression')">📐 Regression</button>
+        <button class="pill"        id="pillRSI"        onclick="setChartType('rsi')">⚡ RSI</button>
+        <button class="pill"        id="pillVolume"     onclick="setChartType('volume')">📦 Volume</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="mainChart"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- ── SECONDARY CHARTS ── -->
+<section class="chart-section" id="chart2Section" style="display:none">
+  <div class="charts-row">
+    <div class="chart-card half">
+      <div class="chart-header">
+        <h2>Daily Returns <span class="chart-badge">DISTRIBUTION</span></h2>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="returnsChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-card half">
+      <div class="chart-header">
+        <h2>Bollinger Bands <span class="chart-badge">20d · 2σ</span></h2>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="bollingerChart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── INFO PANELS ── -->
+<section class="info-section" id="infoSection" style="display:none">
+  <div class="info-grid">
+    <div class="info-card">
+      <h3>📐 Regression Analysis</h3>
+      <div id="regressionTable"></div>
+    </div>
+    <div class="info-card">
+      <h3>📊 Moving Average Summary</h3>
+      <div id="maTable"></div>
+    </div>
+    <div class="info-card">
+      <h3>🧮 Descriptive Statistics</h3>
+      <div id="statsTable"></div>
+    </div>
+    <div class="info-card wide">
+      <h3>🔮 Price Forecast Table <span class="chart-badge" style="font-size:.65rem">Regression-based</span></h3>
+      <div class="forecast-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Date</th>
+              <th>Forecast Price</th>
+              <th>vs Current</th>
+              <th>Signal</th>
+            </tr>
+          </thead>
+          <tbody id="forecastBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ── -->
+<footer class="footer">
+  <div class="footer-logo">📈 StockIQ</div>
+  <p>⚠️ For <strong>educational purposes only</strong>. Not financial advice. Use at your own risk.</p>
+  <p style="margin-top:8px">Powered by <a href="https://finance.yahoo.com" target="_blank">Yahoo Finance</a> &middot; <a href="https://www.chartjs.org" target="_blank">Chart.js</a> &middot; Regression.js &middot; Vanilla JavaScript</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
